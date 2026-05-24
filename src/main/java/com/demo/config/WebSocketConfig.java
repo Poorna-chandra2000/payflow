@@ -33,17 +33,18 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
-    // RedisTemplate bean for storing per-user notification history
-    @Bean
-    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory factory) {
-            RedisTemplate<String, Object> template = new RedisTemplate<>();
-            template.setConnectionFactory(factory);
-
-            template.setKeySerializer(new StringRedisSerializer());
-            template.setValueSerializer(new GenericJackson2JsonRedisSerializer());
-
-            return template;
-    }
+    // add this in RedisConfig.java instead to avoid circular dependency
+//    // RedisTemplate bean for storing per-user notification history
+//    @Bean
+//    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory factory) {
+//            RedisTemplate<String, Object> template = new RedisTemplate<>();
+//            template.setConnectionFactory(factory);
+//
+//            template.setKeySerializer(new StringRedisSerializer());
+//            template.setValueSerializer(new GenericJackson2JsonRedisSerializer());
+//
+//            return template;
+//    }
 
 
 
