@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>JWT + WebSocket Test Client</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', monospace; background: #0f172a; color: #e2e8f0; padding: 20px; }
+  h1 { color: #38bdf8; margin-bottom: 4px; font-size: 1.3rem; }
+  .sub { color: #64748b; font-size: 0.8rem; margin-bottom: 20px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: #1e293b; border-radius: 10px; padding: 16px; border: 1px solid #334155; }
+  .card h3 { color: #7dd3fc; font-size: 0.9rem; margin-bottom: 12px; }
+  label { font-size: 0.78rem; color: #94a3b8; display: block; margin-bottom: 3px; }
+  input, textarea { 
+    width: 100%; padding: 8px 10px; background: #0f172a; border: 1px solid #334155;
+    border-radius: 6px; color: #e2e8f0; font-size: 0.82rem; margin-bottom: 10px;
+    font-family: inherit;
+  }
+  button {
+    padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer;
+    font-weight: 600; font-size: 0.82rem; transition: opacity 0.2s;
+  }
+  button:hover { opacity: 0.85; }
+  .btn-blue { background: #0ea5e9; color: white; }
+  .btn-green { background: #10b981; color: white; }
+  .btn-purple { background: #8b5cf6; color: white; }
+  .btn-red { background: #ef4444; color: white; }
+  .btn-orange { background: #f59e0b; color: #1e293b; }
+  .log { 
+    background: #0f172a; border: 1px solid #334155; border-radius: 6px;
+    padding: 10px; height: 200px; overflow-y: auto; font-size: 0.75rem;
+    font-family: monospace; margin-top: 10px;
+  }
+  .log-entry { margin-bottom: 4px; }
+  .log-entry.success { color: #10b981; }
+  .log-entry.error { color: #ef4444; }
+  .log-entry.info { color: #7dd3fc; }
+  .log-entry.ws { color: #f59e0b; }
+  .token-box {
+    background: #0f172a; border: 1px solid #334155; border-radius: 6px;
+    padding: 8px; font-size: 0.7rem; word-break: break-all; color: #94a3b8;
+    max-height: 60px; overflow-y: auto; margin-top: 6px;
+  }
+  .status { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; margin-bottom: 10px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; }
+  .dot.connected { background: #10b981; }
+  .full-width { grid-column: 1 / -1; }
+  .notification {
+    background: #064e3b; border: 1px solid #10b981; border-radius: 8px;
+    padding: 12px; margin-bottom: 8px; font-size: 0.82rem;
+  }
+  .notification .from { color: #6ee7b7; font-size: 0.72rem; margin-bottom: 3px; }
+  .notification .msg { color: #d1fae5; font-weight: 600; }
+  .notif-box { height: 160px; overflow-y: auto; }
+</style>
+</head>
+<body>
+
+<h1>🔐 JWT + WebSocket Test Client</h1>
+<p class="sub">Tests authentication, authorization, and private notifications</p>
+
+<div class="grid">
+
+  <!-- Login/Register -->
+  <div class="card">
+    <h3>🔑 Authentication</h3>
+    <label>Username</label>
+    <input id="username" value="alice" placeholder="username">
+    <label>Password</label>
+    <input id="password" value="Alice@1234" type="password" placeholder="password">
+    <div style="display:flex;gap:8px;">
+      <button class="btn-blue" onclick="login()">Login</button>
+      <button class="btn-green" onclick="register()">Register</button>
+    </div>
+    <div style="margin-top:10px;">
+      <label>Current Token (truncated)</label>
+      <div class="token-box" id="token-display">—</div>
+    </div>
+    <div class="log" id="auth-log"></div>
+  </div>
+
+  <!-- WebSocket -->
+  <div class="card">
+    <h3>🔌 WebSocket Connection</h3>
+    <div class="status">
+      <div class="dot" id="ws-dot"></div>
+      <span id="ws-status">Disconnected</span>
+    </div>
+    <button class="btn-green" onclick="connectWs()">Connect WS</button>
+    <button class="btn-red" onclick="disconnectWs()" style="margin-left:8px;">Disconnect</button>
+    <div style="margin-top:12px;">
+      <h3 style="color:#7dd3fc;font-size:0.85rem;margin-bottom:8px;">📬 Notifications Received</h3>
+      <div class="notif-box" id="notifications"></div>
+    </div>
+    <div class="log" id="ws-log"></div>
+  </div>
+
+  <!-- Send Notification (Admin) -->
+  <div class="card">
+    <h3>📤 Send Notification <span style="color:#f59e0b;font-size:0.72rem;">(ADMIN only)</span></h3>
+    <label>Target Username</label>
+    <input id="notify-to" value="alice" placeholder="recipient username">
+    <label>Message</label>
+    <input id="notify-msg" value="hi" placeholder="message">
+    <div style="display:flex;gap:8px;">
+      <button class="btn-purple" onclick="sendNotification()">Send via REST</button>
+      <button class="btn-orange" onclick="sendNotificationWs()">Send via WS</button>
+    </div>
+    <div class="log" id="notify-log"></div>
+  </div>
+
+  <!-- Quick Setup -->
+  <div class="card">
+    <h3>⚡ Quick Test Flow</h3>
+    <p style="font-size:0.78rem;color:#94a3b8;margin-bottom:10px;">
+      Run these steps in order to test the full flow
+    </p>
+    <button class="btn-blue" onclick="quickLogin('alice', 'Alice@1234')" style="margin-bottom:6px;width:100%">
+      1. Login as Alice (USER)
+    </button>
+    <button class="btn-green" onclick="connectWs()" style="margin-bottom:6px;width:100%">
+      2. Alice connects to WebSocket
+    </button>
+    <button class="btn-purple" onclick="quickLoginAdmin()" style="margin-bottom:6px;width:100%">
+      3. Login as Admin (in background)
+    </button>
+    <button class="btn-orange" onclick="sendFromAdmin()" style="width:100%">
+      4. Admin sends "hi" → Alice only
+    </button>
+    <div class="log" id="quick-log" style="height:100px;"></div>
+  </div>
+
+</div>
+
+<script>
+  // ─── State ────────────────────────────────────────────────────────────────
+  let token = null;
+  let adminToken = null;
+  let stompClient = null;
+  const BASE = 'http://localhost:8081';
+
+  // ─── Logging ──────────────────────────────────────────────────────────────
+  function log(containerId, message, type = 'info') {
+    const container = document.getElementById(containerId);
+    const entry = document.createElement('div');
+    entry.className = `log-entry ${type}`;
+    entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+    container.appendChild(entry);
+    container.scrollTop = container.scrollHeight;
+  }
+
+  // ─── Auth ─────────────────────────────────────────────────────────────────
+  async function login() {
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    try {
+      const res = await fetch(`${BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Login failed');
+      token = data.token;
+      document.getElementById('token-display').textContent = token.substring(0, 80) + '...';
+      log('auth-log', `✅ Logged in as ${data.username} | Roles: ${data.roles.join(', ')}`, 'success');
+    } catch (err) {
+      log('auth-log', `❌ ${err.message}`, 'error');
+    }
+  }
+
+  async function register() {
+    const username = document.getElementById('username').value;
+    const password = document.getElementById('password').value;
+    try {
+      const res = await fetch(`${BASE}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Register failed');
+      token = data.token;
+      document.getElementById('token-display').textContent = token.substring(0, 80) + '...';
+      log('auth-log', `✅ Registered & logged in as ${data.username}`, 'success');
+    } catch (err) {
+      log('auth-log', `❌ ${err.message}`, 'error');
+    }
+  }
+
+  // ─── WebSocket ────────────────────────────────────────────────────────────
+  function connectWs() {
+    if (!token) { log('ws-log', '❌ Login first', 'error'); return; }
+    if (stompClient?.connected) { log('ws-log', 'Already connected', 'info'); return; }
+
+    // SockJS + STOMP; pass token as query param (intercepted by JwtHandshakeInterceptor)
+    const socket = new SockJS(`${BASE}/ws?token=${token}`);
+    stompClient = Stomp.over(socket);
+    stompClient.debug = null; // silence debug logs
+
+    stompClient.connect({}, () => {
+      document.getElementById('ws-dot').classList.add('connected');
+      document.getElementById('ws-status').textContent = 'Connected ✅';
+      log('ws-log', '✅ WebSocket connected!', 'success');
+
+      // Subscribe to user-specific queue — ONLY this user receives messages here
+      stompClient.subscribe('/user/queue/notifications', (frame) => {
+        const notification = JSON.parse(frame.body);
+        log('ws-log', `📬 Got notification from: ${notification.from}`, 'ws');
+        showNotification(notification);
+      });
+
+      log('ws-log', '📡 Subscribed to /user/queue/notifications', 'info');
+    }, (err) => {
+      log('ws-log', `❌ WS error: ${err}`, 'error');
+      document.getElementById('ws-dot').classList.remove('connected');
+      document.getElementById('ws-status').textContent = 'Disconnected';
+    });
+  }
+
+  function disconnectWs() {
+    if (stompClient) {
+      stompClient.disconnect(() => {
+        document.getElementById('ws-dot').classList.remove('connected');
+        document.getElementById('ws-status').textContent = 'Disconnected';
+        log('ws-log', 'Disconnected', 'info');
+      });
+    }
+  }
+
+  function showNotification(notification) {
+    const box = document.getElementById('notifications');
+    const el = document.createElement('div');
+    el.className = 'notification';
+    el.innerHTML = `<div class="from">From: ${notification.from} • ${new Date(notification.timestamp).toLocaleTimeString()}</div>
+                    <div class="msg">${notification.message}</div>`;
+    box.appendChild(el);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ─── Send Notification ────────────────────────────────────────────────────
+  async function sendNotification() {
+    const to = document.getElementById('notify-to').value;
+    const msg = document.getElementById('notify-msg').value;
+    const authToken = adminToken || token;
+    if (!authToken) { log('notify-log', '❌ Login first', 'error'); return; }
+
+    try {
+      const res = await fetch(`${BASE}/api/notify/${to}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
+        body: JSON.stringify(msg)
+      });
+      if (res.status === 403) throw new Error('403 Forbidden — need ADMIN role');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      log('notify-log', `✅ Notification sent to ${to}: "${msg}"`, 'success');
+    } catch (err) {
+      log('notify-log', `❌ ${err.message}`, 'error');
+    }
+  }
+
+  function sendNotificationWs() {
+    const to = document.getElementById('notify-to').value;
+    const msg = document.getElementById('notify-msg').value;
+    if (!stompClient?.connected) { log('notify-log', '❌ Connect WS first', 'error'); return; }
+    stompClient.send('/app/notify', {}, JSON.stringify({ to, message: msg }));
+    log('notify-log', `📤 Sent via WS to ${to}: "${msg}"`, 'info');
+  }
+
+  // ─── Quick Setup ──────────────────────────────────────────────────────────
+  async function quickLogin(username, password) {
+    document.getElementById('username').value = username;
+    document.getElementById('password').value = password;
+    await login();
+    log('quick-log', `✅ Step 1: Logged in as ${username}`, 'success');
+  }
+
+  async function quickLoginAdmin() {
+    try {
+      const res = await fetch(`${BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: 'Admin@1234' })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail);
+      adminToken = data.token;
+      log('quick-log', `✅ Step 3: Admin token acquired`, 'success');
+    } catch (err) {
+      log('quick-log', `❌ ${err.message}`, 'error');
+    }
+  }
+
+  async function sendFromAdmin() {
+    if (!adminToken) { log('quick-log', '❌ Complete step 3 first', 'error'); return; }
+    document.getElementById('notify-to').value = 'alice';
+    document.getElementById('notify-msg').value = 'hi';
+    const res = await fetch(`${BASE}/api/notify/alice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${adminToken}` },
+      body: JSON.stringify('hi')
+    });
+    if (res.ok) {
+      log('quick-log', `✅ Step 4: Admin sent "hi" → alice only! (bob won't see this)`, 'success');
+    } else {
+      log('quick-log', `❌ Failed: HTTP ${res.status}`, 'error');
+    }
+  }
+</script>
+
+<!-- Load SockJS and STOMP from CDN -->
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+
+</body>
+</html>

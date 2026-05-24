@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nexus — Secure Messaging</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;1,9..144,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0b;
+    --surface: #111113;
+    --surface2: #18181c;
+    --border: rgba(255,255,255,0.06);
+    --border-active: rgba(255,255,255,0.15);
+    --text: #f0efe8;
+    --text-muted: #5a5a6a;
+    --text-dim: #2e2e38;
+    --accent: #e8d5a3;
+    --accent2: #a3c4e8;
+    --accent3: #c4a3e8;
+    --green: #a3e8b8;
+    --red: #e8a3a3;
+    --mono: 'DM Mono', monospace;
+    --serif: 'Fraunces', serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ─── Grid background ─── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ─── Ambient glow ─── */
+  .glow {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(100px);
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.12;
+  }
+  .glow-1 { width: 500px; height: 500px; background: #e8d5a3; top: -200px; right: -100px; }
+  .glow-2 { width: 400px; height: 400px; background: #a3c4e8; bottom: -150px; left: -100px; }
+
+  /* ─── Layout ─── */
+  .shell {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-height: 100vh;
+  }
+
+  /* ─── Header ─── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    background: rgba(10,10,11,0.7);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: var(--serif);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .logo span { color: var(--accent); font-style: italic; }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .ws-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    transition: all 0.3s;
+  }
+  .ws-badge.live {
+    color: var(--green);
+    border-color: rgba(163,232,184,0.2);
+    background: rgba(163,232,184,0.05);
+  }
+  .ws-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: background 0.3s;
+  }
+  .ws-badge.live .ws-dot {
+    background: var(--green);
+    box-shadow: 0 0 6px var(--green);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .user-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px 5px 5px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .user-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 500;
+    color: #0a0a0b;
+  }
+
+  /* ─── Main ─── */
+  main {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    min-height: calc(100vh - 65px);
+  }
+
+  /* ─── Sidebar ─── */
+  aside {
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+  }
+
+  .sidebar-section {
+    padding: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-label {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+  }
+
+  /* ─── Form elements ─── */
+  .field { margin-bottom: 12px; }
+  .field label {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .field input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .field input:focus {
+    border-color: var(--border-active);
+    box-shadow: 0 0 0 3px rgba(232,213,163,0.06);
+  }
+  .field input::placeholder { color: var(--text-dim); }
+
+  .btn {
+    width: 100%;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,0);
+    transition: background 0.15s;
+  }
+  .btn:hover::after { background: rgba(255,255,255,0.04); }
+  .btn:active::after { background: rgba(255,255,255,0.08); }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0a0a0b;
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { color: var(--text); border-color: var(--border-active); }
+  .btn-danger {
+    background: rgba(232,163,163,0.08);
+    color: var(--red);
+    border: 1px solid rgba(232,163,163,0.12);
+  }
+  .btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  /* ─── Role badge ─── */
+  .role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: rgba(163,196,232,0.08);
+    color: var(--accent2);
+    border: 1px solid rgba(163,196,232,0.15);
+    margin-bottom: 12px;
+  }
+  .role-badge.admin {
+    background: rgba(232,213,163,0.08);
+    color: var(--accent);
+    border-color: rgba(232,213,163,0.15);
+  }
+
+  /* ─── Quick users ─── */
+  .quick-users { display: flex; flex-direction: column; gap: 6px; }
+  .quick-user {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+    background: var(--surface2);
+  }
+  .quick-user:hover {
+    border-color: var(--border-active);
+    background: rgba(255,255,255,0.02);
+  }
+  .quick-user-info { display: flex; align-items: center; gap: 10px; }
+  .quick-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 500;
+    color: #0a0a0b;
+  }
+  .quick-user-name { font-size: 12px; color: var(--text); }
+  .quick-user-role { font-size: 10px; color: var(--text-muted); }
+  .quick-login-btn {
+    font-size: 10px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-family: var(--mono);
+    transition: all 0.15s;
+  }
+  .quick-login-btn:hover {
+    border-color: var(--border-active);
+    color: var(--text);
+  }
+
+  /* ─── Content area ─── */
+  .content {
+    display: grid;
+    grid-template-rows: 1fr auto;
+  }
+
+  /* ─── Notifications feed ─── */
+  .feed {
+    padding: 32px;
+    overflow-y: auto;
+    max-height: calc(100vh - 65px - 200px);
+  }
+
+  .feed-header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+  .feed-title {
+    font-family: var(--serif);
+    font-size: 1.8rem;
+    font-weight: 300;
+    color: var(--text);
+    letter-spacing: -0.02em;
+  }
+  .feed-count {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+
+  .notifications-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .notif-item {
+    display: flex;
+    gap: 14px;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    animation: slideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+    overflow: hidden;
+  }
+  .notif-item::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--accent);
+    opacity: 0.6;
+  }
+
+  @keyframes slideIn {
+    from {
+      opacity: 0;
+      transform: translateY(-10px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .notif-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #c4a36e);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+    color: #0a0a0b;
+  }
+  .notif-body { flex: 1; min-width: 0; }
+  .notif-from {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .notif-from strong { color: var(--accent); font-weight: 500; }
+  .notif-message {
+    font-family: var(--serif);
+    font-size: 1.05rem;
+    font-weight: 300;
+    color: var(--text);
+    font-style: italic;
+    line-height: 1.4;
+  }
+  .notif-time {
+    font-size: 10px;
+    color: var(--text-dim);
+    align-self: flex-start;
+    margin-top: 2px;
+    white-space: nowrap;
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 80px 40px;
+    color: var(--text-dim);
+  }
+  .empty-state .icon {
+    font-size: 2.5rem;
+    margin-bottom: 16px;
+    opacity: 0.3;
+  }
+  .empty-state p {
+    font-size: 12px;
+    line-height: 1.8;
+    color: var(--text-muted);
+    max-width: 280px;
+    margin: 0 auto;
+  }
+
+  /* ─── Send Panel (Admin) ─── */
+  .send-panel {
+    border-top: 1px solid var(--border);
+    padding: 20px 32px;
+    background: var(--surface);
+  }
+  .send-panel-inner {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+  }
+  .send-fields {
+    display: flex;
+    flex: 1;
+    gap: 10px;
+    align-items: flex-end;
+  }
+  .send-to {
+    width: 160px;
+    flex-shrink: 0;
+  }
+  .send-msg { flex: 1; }
+  .send-to label, .send-msg label {
+    display: block;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .send-to input, .send-msg input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .send-to input:focus, .send-msg input:focus {
+    border-color: var(--border-active);
+  }
+  .send-to input::placeholder, .send-msg input::placeholder {
+    color: var(--text-dim);
+  }
+  .send-btn {
+    padding: 9px 20px;
+    background: var(--accent);
+    color: #0a0a0b;
+    border: none;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s;
+    flex-shrink: 0;
+  }
+  .send-btn:hover { opacity: 0.85; }
+  .send-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+  }
+
+  .admin-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 20px 32px;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .admin-notice span { color: var(--text-dim); }
+
+  /* ─── Log panel ─── */
+  .log-panel {
+    position: fixed;
+    bottom: 0;
+    right: 0;
+    width: 360px;
+    max-height: 260px;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    border-top: 1px solid var(--border);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    transition: transform 0.3s;
+  }
+  .log-panel.hidden { transform: translateY(calc(100% - 36px)); }
+  .log-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+  }
+  .log-header-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .log-toggle { font-size: 10px; color: var(--text-dim); }
+  .log-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 12px;
+  }
+  .log-entry {
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 3px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    display: flex;
+    gap: 8px;
+  }
+  .log-time { color: var(--text-dim); flex-shrink: 0; }
+  .log-msg { color: var(--text-muted); }
+  .log-msg.ok { color: var(--green); }
+  .log-msg.err { color: var(--red); }
+  .log-msg.ws { color: var(--accent2); }
+
+  /* ─── Toast ─── */
+  .toast-container {
+    position: fixed;
+    top: 80px;
+    right: 24px;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--surface2);
+    border: 1px solid var(--border-active);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--text);
+    animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    max-width: 280px;
+  }
+  .toast.error { border-color: rgba(232,163,163,0.3); color: var(--red); }
+  .toast.success { border-color: rgba(163,232,184,0.3); color: var(--green); }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateX(20px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+</style>
+</head>
+<body>
+
+<div class="glow glow-1"></div>
+<div class="glow glow-2"></div>
+
+<div class="shell">
+  <!-- Header -->
+  <header>
+    <div class="logo">Nex<span>us</span></div>
+    <div class="header-right">
+      <div class="ws-badge" id="ws-badge">
+        <div class="ws-dot" id="ws-dot"></div>
+        <span id="ws-label">Disconnected</span>
+      </div>
+      <div class="user-pill" id="user-pill" style="display:none;">
+        <div class="user-avatar" id="user-avatar">—</div>
+        <span id="user-pill-name">—</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Sidebar -->
+    <aside>
+      <!-- Auth section -->
+      <div class="sidebar-section">
+        <div class="section-label">Authentication</div>
+        <div id="role-badge-area"></div>
+        <div class="field">
+          <label>Username</label>
+          <input id="username" placeholder="username" value="alice">
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input id="password" type="password" placeholder="password" value="Alice@1234">
+        </div>
+        <div class="btn-row" style="margin-bottom: 8px;">
+          <button class="btn btn-primary" onclick="login()">Log In</button>
+          <button class="btn btn-ghost" onclick="register()">Register</button>
+        </div>
+        <button class="btn btn-danger" id="logout-btn" onclick="logout()" style="display:none;">
+          Sign Out
+        </button>
+      </div>
+
+      <!-- WebSocket section -->
+      <div class="sidebar-section">
+        <div class="section-label">Connection</div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" onclick="connectWs()" id="connect-btn">Connect WS</button>
+          <button class="btn btn-danger" onclick="disconnectWs()" id="disconnect-btn" style="opacity:0.4;pointer-events:none;">Disconnect</button>
+        </div>
+      </div>
+
+      <!-- Quick logins -->
+      <div class="sidebar-section" style="flex:1;">
+        <div class="section-label">Quick Login</div>
+        <div class="quick-users">
+          <div class="quick-user" onclick="quickLogin('admin','Admin@1234')">
+            <div class="quick-user-info">
+              <div class="quick-avatar" style="background: linear-gradient(135deg, #e8d5a3, #c4a36e);">A</div>
+              <div>
+                <div class="quick-user-name">admin</div>
+                <div class="quick-user-role">Admin@1234</div>
+              </div>
+            </div>
+            <button class="quick-login-btn">Login →</button>
+          </div>
+          <div class="quick-user" onclick="quickLogin('alice','Alice@1234')">
+            <div class="quick-user-info">
+              <div class="quick-avatar" style="background: linear-gradient(135deg, #a3c4e8, #6e9ac4);">al</div>
+              <div>
+                <div class="quick-user-name">alice</div>
+                <div class="quick-user-role">Alice@1234</div>
+              </div>
+            </div>
+            <button class="quick-login-btn">Login →</button>
+          </div>
+          <div class="quick-user" onclick="quickLogin('bob','Bob@12345')">
+            <div class="quick-user-info">
+              <div class="quick-avatar" style="background: linear-gradient(135deg, #c4a3e8, #9a6ec4);">bo</div>
+              <div>
+                <div class="quick-user-name">bob</div>
+                <div class="quick-user-role">Bob@12345</div>
+              </div>
+            </div>
+            <button class="quick-login-btn">Login →</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Content -->
+    <div class="content">
+      <!-- Feed -->
+      <div class="feed">
+        <div class="feed-header">
+          <div class="feed-title">Notifications</div>
+          <div class="feed-count" id="feed-count">0</div>
+        </div>
+        <div class="notifications-list" id="notifications-list">
+          <div class="empty-state" id="empty-state">
+            <div class="icon">◎</div>
+            <p>No notifications yet.<br>Connect via WebSocket and wait for messages sent to your account.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Send panel (admin) -->
+      <div id="send-panel" style="display:none;">
+        <div class="send-panel">
+          <div class="send-panel-inner">
+            <div class="send-fields">
+              <div class="send-to">
+                <label>To</label>
+                <input id="notify-to" placeholder="username" value="alice">
+              </div>
+              <div class="send-msg">
+                <label>Message</label>
+                <input id="notify-msg" placeholder="Type a message…" value="hi"
+                  onkeydown="if(event.key==='Enter') sendNotification()">
+              </div>
+            </div>
+            <button class="send-btn" onclick="sendNotification()">Send →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Non-admin notice -->
+      <div id="non-admin-notice" class="admin-notice">
+        <span>↑ Notifications will appear above when an admin messages you.</span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Log panel -->
+<div class="log-panel hidden" id="log-panel">
+  <div class="log-header" onclick="toggleLog()">
+    <div class="log-header-left">
+      <span>◈</span>
+      <span>System Log</span>
+      <span id="log-count" style="color: var(--text-dim);">0 entries</span>
+    </div>
+    <span class="log-toggle" id="log-toggle">▲ expand</span>
+  </div>
+  <div class="log-body" id="log-body"></div>
+</div>
+
+<!-- Toast container -->
+<div class="toast-container" id="toasts"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+<script>
+  // ─── State ────────────────────────────────────────────────────────────────
+  const state = {
+    token: null,
+    username: null,
+    roles: [],
+    stompClient: null,
+    notifCount: 0,
+    logCount: 0,
+    logOpen: false,
+  };
+
+  const BASE = 'http://localhost:8081';
+
+  // ─── Logging ──────────────────────────────────────────────────────────────
+  function sysLog(message, type = '') {
+    const body = document.getElementById('log-body');
+    const entry = document.createElement('div');
+    entry.className = 'log-entry';
+    const now = new Date().toLocaleTimeString('en', { hour12: false });
+    entry.innerHTML = `<span class="log-time">${now}</span><span class="log-msg ${type}">${message}</span>`;
+    body.appendChild(entry);
+    body.scrollTop = body.scrollHeight;
+    state.logCount++;
+    document.getElementById('log-count').textContent = `${state.logCount} entries`;
+
+    // Auto-show log if hidden and something important happens
+    if (['ok','err','ws'].includes(type) && !state.logOpen) {
+      document.getElementById('log-panel').classList.remove('hidden');
+      state.logOpen = true;
+      document.getElementById('log-toggle').textContent = '▼ collapse';
+    }
+  }
+
+  function toggleLog() {
+    state.logOpen = !state.logOpen;
+    document.getElementById('log-panel').classList.toggle('hidden', !state.logOpen);
+    document.getElementById('log-toggle').textContent = state.logOpen ? '▼ collapse' : '▲ expand';
+  }
+
+  // ─── Toast ────────────────────────────────────────────────────────────────
+  function toast(message, type = '') {
+    const container = document.getElementById('toasts');
+    const t = document.createElement('div');
+    t.className = `toast ${type}`;
+    t.textContent = message;
+    container.appendChild(t);
+    setTimeout(() => t.remove(), 3500);
+  }
+
+  // ─── UI Updates ───────────────────────────────────────────────────────────
+  function updateUserUI() {
+    const isLoggedIn = !!state.token;
+    const isAdmin = state.roles.includes('ROLE_ADMIN');
+
+    document.getElementById('logout-btn').style.display = isLoggedIn ? 'block' : 'none';
+    document.getElementById('connect-btn').style.opacity = isLoggedIn ? '1' : '0.4';
+    document.getElementById('connect-btn').style.pointerEvents = isLoggedIn ? 'auto' : 'none';
+
+    const pill = document.getElementById('user-pill');
+    if (isLoggedIn) {
+      pill.style.display = 'flex';
+      document.getElementById('user-avatar').textContent = state.username.substring(0, 2);
+      document.getElementById('user-pill-name').textContent = state.username;
+    } else {
+      pill.style.display = 'none';
+    }
+
+    // Role badge
+    const badgeArea = document.getElementById('role-badge-area');
+    if (isLoggedIn) {
+      const roleClass = isAdmin ? 'admin' : '';
+      const roleText = isAdmin ? 'ROLE_ADMIN' : 'ROLE_USER';
+      badgeArea.innerHTML = `<div class="role-badge ${roleClass}">◈ ${roleText}</div>`;
+    } else {
+      badgeArea.innerHTML = '';
+    }
+
+    // Send panel visibility
+    document.getElementById('send-panel').style.display = (isLoggedIn && isAdmin) ? 'block' : 'none';
+    document.getElementById('non-admin-notice').style.display = (isLoggedIn && !isAdmin) ? 'flex' : (!isLoggedIn ? 'flex' : 'none');
+    document.getElementById('non-admin-notice').querySelector('span').textContent =
+      isLoggedIn ? '↑ Notifications will appear above when an admin messages you.' : '← Log in to receive notifications.';
+  }
+
+  function setWsConnected(connected) {
+    const badge = document.getElementById('ws-badge');
+    const label = document.getElementById('ws-label');
+    const connectBtn = document.getElementById('connect-btn');
+    const disconnectBtn = document.getElementById('disconnect-btn');
+
+    badge.classList.toggle('live', connected);
+    label.textContent = connected ? `Live · ${state.username}` : 'Disconnected';
+    connectBtn.style.opacity = connected ? '0.4' : '1';
+    connectBtn.style.pointerEvents = connected ? 'none' : 'auto';
+    disconnectBtn.style.opacity = connected ? '1' : '0.4';
+    disconnectBtn.style.pointerEvents = connected ? 'auto' : 'none';
+  }
+
+  // ─── Auth ─────────────────────────────────────────────────────────────────
+  async function login() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) { toast('Enter username and password', 'error'); return; }
+
+    try {
+      sysLog(`POST /api/auth/login [${username}]`);
+      const res = await fetch(`${BASE}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Login failed');
+
+      state.token = data.token;
+      state.username = data.username;
+      state.roles = [...data.roles];
+
+      sysLog(`Authenticated as ${data.username} · ${[...data.roles].join(', ')}`, 'ok');
+      toast(`Welcome, ${data.username}`, 'success');
+      updateUserUI();
+    } catch (err) {
+      sysLog(`Auth error: ${err.message}`, 'err');
+      toast(err.message, 'error');
+    }
+  }
+
+  async function register() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) { toast('Enter username and password', 'error'); return; }
+
+    try {
+      sysLog(`POST /api/auth/register [${username}]`);
+      const res = await fetch(`${BASE}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Registration failed');
+
+      state.token = data.token;
+      state.username = data.username;
+      state.roles = [...data.roles];
+
+      sysLog(`Registered & logged in as ${data.username}`, 'ok');
+      toast(`Account created — welcome, ${data.username}`, 'success');
+      updateUserUI();
+    } catch (err) {
+      sysLog(`Register error: ${err.message}`, 'err');
+      toast(err.message, 'error');
+    }
+  }
+
+  function quickLogin(username, password) {
+    document.getElementById('username').value = username;
+    document.getElementById('password').value = password;
+    login();
+  }
+
+  function logout() {
+    if (state.stompClient?.connected) disconnectWs();
+    state.token = null;
+    state.username = null;
+    state.roles = [];
+    sysLog('Logged out');
+    toast('Signed out');
+    updateUserUI();
+  }
+
+  // ─── WebSocket ────────────────────────────────────────────────────────────
+  function connectWs() {
+    if (!state.token) { toast('Log in first', 'error'); return; }
+    if (state.stompClient?.connected) return;
+
+    sysLog(`WS connect → /ws?token=*** [${state.username}]`);
+    const socket = new SockJS(`${BASE}/ws?token=${state.token}`);
+    state.stompClient = Stomp.over(socket);
+    state.stompClient.debug = null;
+
+    state.stompClient.connect({}, () => {
+      setWsConnected(true);
+      sysLog(`WebSocket connected as ${state.username}`, 'ws');
+      toast('WebSocket connected', 'success');
+
+      // Subscribe to this user's private notification queue
+      state.stompClient.subscribe('/user/queue/notifications', (frame) => {
+        const n = JSON.parse(frame.body);
+        sysLog(`Notification from ${n.from}: "${n.message}"`, 'ws');
+        addNotification(n);
+      });
+
+      sysLog('Subscribed to /user/queue/notifications', 'ws');
+    }, (err) => {
+      sysLog(`WS error: ${err}`, 'err');
+      setWsConnected(false);
+      toast('WebSocket error — check token', 'error');
+    });
+  }
+
+  function disconnectWs() {
+    if (state.stompClient) {
+      state.stompClient.disconnect(() => {
+        setWsConnected(false);
+        sysLog('WebSocket disconnected');
+        toast('Disconnected');
+      });
+    }
+  }
+
+  // ─── Notifications ────────────────────────────────────────────────────────
+  function addNotification(n) {
+    const list = document.getElementById('notifications-list');
+    const empty = document.getElementById('empty-state');
+    if (empty) empty.remove();
+
+    state.notifCount++;
+    document.getElementById('feed-count').textContent = state.notifCount;
+
+    const time = new Date(n.timestamp).toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' });
+    const fromInitial = n.from.substring(0, 2).toLowerCase();
+
+    const item = document.createElement('div');
+    item.className = 'notif-item';
+    item.innerHTML = `
+      <div class="notif-icon">${fromInitial}</div>
+      <div class="notif-body">
+        <div class="notif-from">From <strong>${n.from}</strong></div>
+        <div class="notif-message">${escapeHtml(n.message)}</div>
+      </div>
+      <div class="notif-time">${time}</div>
+    `;
+    list.insertBefore(item, list.firstChild);
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ─── Send (Admin) ─────────────────────────────────────────────────────────
+  async function sendNotification() {
+    const to = document.getElementById('notify-to').value.trim();
+    const msg = document.getElementById('notify-msg').value.trim();
+    if (!to || !msg) { toast('Enter recipient and message', 'error'); return; }
+    if (!state.token) { toast('Log in first', 'error'); return; }
+
+    try {
+      sysLog(`POST /api/notify/${to} → "${msg}"`);
+      const res = await fetch(`${BASE}/api/notify/${to}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${state.token}`
+        },
+        body: JSON.stringify(msg)
+      });
+
+      if (res.status === 403) throw new Error('Forbidden — ADMIN role required');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      sysLog(`Notification sent to ${to}`, 'ok');
+      toast(`Sent to ${to}`, 'success');
+      document.getElementById('notify-msg').value = '';
+    } catch (err) {
+      sysLog(`Send error: ${err.message}`, 'err');
+      toast(err.message, 'error');
+    }
+  }
+
+  // ─── Init ─────────────────────────────────────────────────────────────────
+  updateUserUI();
+  sysLog('Nexus ready · Connect to http://localhost:8080');
+</script>
+</body>
+</html>

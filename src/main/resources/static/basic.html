@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>JWT WebSocket Notification Demo</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+
+    <style>
+        body { font-family: Arial; margin: 40px; }
+        input, button { padding: 8px; margin: 5px; }
+
+        #notificationPopup {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #28a745;
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            display: none;
+        }
+
+        #log {
+            margin-top: 20px;
+            background: black;
+            color: lime;
+            padding: 10px;
+            height: 150px;
+            overflow-y: auto;
+            font-size: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+<h2>🔐 Login / Register</h2>
+
+<input id="username" placeholder="Username">
+<input id="password" type="password" placeholder="Password">
+<button onclick="register()">Register</button>
+<button onclick="login()">Login</button>
+
+<hr>
+
+<div id="chatSection" style="display:none">
+    <h3>📨 Send Notification</h3>
+    <input id="toUser" placeholder="Send to username">
+    <input id="messageText" placeholder="Message">
+
+    <br>
+
+    <button onclick="sendViaRest()">Send via REST</button>
+    <button onclick="sendViaWs()">Send via WebSocket</button>
+</div>
+
+<h3>🖥 Debug Log</h3>
+<div id="log"></div>
+
+<div id="notificationPopup"></div>
+
+<script>
+
+    let token = null;
+    let stompClient = null;
+    let currentUser = null;
+
+    function log(msg) {
+        const box = document.getElementById("log");
+        box.innerHTML += msg + "<br>";
+        box.scrollTop = box.scrollHeight;
+    }
+
+    // ---------------- REGISTER ----------------
+    function register() {
+        fetch("http://localhost:8081/api/auth/register", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                username: username.value,
+                password: password.value
+            })
+        })
+            .then(res => res.json())
+            .then(() => {
+                alert("Registered! Now login.");
+            })
+            .catch(() => alert("Registration failed"));
+    }
+
+    // ---------------- LOGIN ----------------
+    function login() {
+        fetch("http://localhost:8081/api/auth/login", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                username: username.value,
+                password: password.value
+            })
+        })
+            .then(res => res.json())
+            .then(data => {
+                token = data.token;
+                currentUser = data.username;
+                log("Logged in as: " + currentUser);
+                connectWebSocket();
+                document.getElementById("chatSection").style.display = "block";
+                alert("Login successful!");
+            })
+            .catch(() => alert("Login failed"));
+    }
+
+    // ---------------- CONNECT WEBSOCKET ----------------
+    function connectWebSocket() {
+
+        const socket = new SockJS("http://localhost:8081/ws?token=" + token);
+        stompClient = Stomp.over(socket);
+
+        stompClient.connect({}, function(frame) {
+
+            log("WebSocket Connected");
+
+            stompClient.subscribe("/user/queue/notifications", function(message) {
+                log("Received: " + message.body);
+                const body = JSON.parse(message.body);
+                showPopup(body.from + ": " + body.message);
+            });
+
+        }, function(error) {
+            log("WebSocket error");
+        });
+    }
+
+    // ---------------- SEND VIA REST ----------------
+    function sendViaRest() {
+
+        fetch("http://localhost:8081/api/notify/" + toUser.value, {
+            method: "POST",
+            headers: {
+                "Content-Type": "text/plain",
+                "Authorization": "Bearer " + token
+            },
+            body: messageText.value
+        })
+            .then(() => log("REST message sent to " + toUser.value))
+            .catch(() => log("REST send failed"));
+    }
+
+    // ---------------- SEND VIA WS ----------------
+    function sendViaWs() {
+
+        stompClient.send("/app/notify", {}, JSON.stringify({
+            to: toUser.value,
+            message: messageText.value
+        }));
+
+        log("WS message sent to " + toUser.value);
+    }
+
+    // ---------------- POPUP ----------------
+    function showPopup(text) {
+        const popup = document.getElementById("notificationPopup");
+        popup.innerText = text;
+        popup.style.display = "block";
+        setTimeout(() => popup.style.display = "none", 4000);
+    }
+
+</script>
+
+</body>
+</html>
