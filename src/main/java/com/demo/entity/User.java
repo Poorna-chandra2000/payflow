@@ -1,9 +1,12 @@
 package com.demo.entity;
 
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Digits;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.validator.constraints.Length;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -15,6 +18,7 @@ import java.util.stream.Collectors;
 @Entity
 @Table(name = "users")
 @Getter @Setter @NoArgsConstructor
+@AllArgsConstructor
 public class User implements UserDetails {
 
     @Id
@@ -27,6 +31,20 @@ public class User implements UserDetails {
 
     @Column(nullable = false)
     private String password;
+
+
+    private String upiId;  // Optional field for UPI ID
+
+
+    @Digits(integer = 6, fraction = 0)
+    private Long upiPin;  // Optional field for UPI PIN
+
+    private String email;
+
+    @Column(unique = true)
+    @Digits(integer = 10, fraction = 0)
+    private Long phoneNumber;
+    private Double balance;
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))

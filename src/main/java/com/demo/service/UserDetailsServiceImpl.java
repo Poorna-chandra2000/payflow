@@ -20,4 +20,10 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         return userRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
     }
+
+    public UserDetails findByPhoneNumberOrUpiId(String phoneNumber, String upiId) {
+        return userRepository.findByPhoneNumber(phoneNumber)
+                .or(() -> userRepository.findByUpiIdContaining(upiId))
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with provided phone number or UPI ID"));
+    }
 }
