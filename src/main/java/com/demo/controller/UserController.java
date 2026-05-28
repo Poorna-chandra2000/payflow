@@ -73,6 +73,13 @@ public class UserController {
         return ResponseEntity.ok().body(users);
     }
 
+    @GetMapping("/upi/{upiId}")
+    public ResponseEntity<User> getUserByUpiId(@PathVariable String upiId) {
+        return userRepository.findByUpiId(upiId)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     @GetMapping("/search")
     public ResponseEntity<?> searchUser(@RequestParam(required = false) String upiId, @RequestParam(required = false) String phoneNumber) {
         if (upiId == null && phoneNumber == null) {

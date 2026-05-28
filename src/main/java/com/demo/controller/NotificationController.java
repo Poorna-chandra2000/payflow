@@ -3,6 +3,7 @@ package com.demo.controller;
 import com.demo.dto.NotificationMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -10,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.demo.service.NotificationProducer;
 import java.security.Principal;
+import java.util.List;
 
 @Slf4j
 @RestController
@@ -20,6 +22,10 @@ public class NotificationController {
 
     //kafka producer to send notifications to a topic (optional, for demo purposes)
     private final NotificationProducer producer;
+
+
+    private final RedisTemplate<String, Object> redisTemplate;
+
     /**
      * REST endpoint (ADMIN only) to push a notification to a specific user.
      *
@@ -50,6 +56,21 @@ public class NotificationController {
 //
 //        return ResponseEntity.ok().build();
 //    }
+
+
+    //if user is online
+    @GetMapping("/api/notifications")
+    public List<Object> getNotifications(Principal principal) {
+
+
+        //this is permanent storage for notifications, we can also use in-memory storage like list or map but that will be lost when the application restarts, so we are using redis as a persistent storage for notifications, we will store the notifications in redis with the key "notifications:{username}" and the value will be a list of notifications for that user, so when user fetches the notifications we will get the list of notifications from redis and return it to the user
+        return redisTemplate.opsForList()
+                .range(
+                        "notifications:" + principal.getName(),
+                        0,
+                        -1
+                );
+    }
 
 
 // 🔥 For demo purposes, we will send the notification to Kafka instead of directly to WebSocket.

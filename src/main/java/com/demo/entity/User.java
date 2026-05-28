@@ -42,8 +42,7 @@ public class User implements UserDetails {
     private String email;
 
     @Column(unique = true)
-    @Digits(integer = 10, fraction = 0)
-    private Long phoneNumber;
+    private String phoneNumber;
     private Double balance;
 
     @ElementCollection(fetch = FetchType.EAGER)

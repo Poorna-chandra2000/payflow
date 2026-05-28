@@ -900,6 +900,175 @@ Redis
    └── presence tracking
 ```
 
+✅ Store notification with an ID
+✅ Frontend tells backend which notification was read
+✅ Backend removes only that notification
+
+Step 1 — Create proper Notification object
+
+Instead of plain string:
+
+msg.from() + ": " + msg.message()
+
+store full object.
+
+Example:
+
+public record NotificationMessage(
+String id,
+String from,
+String message
+) {}
+Step 2 — Generate ID while sending
+
+Controller:
+
+NotificationMessage msg = new NotificationMessage(
+UUID.randomUUID().toString(),
+sender.getName(),
+message
+);
+Step 3 — Store in Redis
+redisTemplate.opsForList()
+.leftPush(
+"notifications:" + username,
+msg
+);
+
+Now Redis contains:
+
+[
+{
+"id":"123",
+"from":"admin",
+"message":"hello"
+},
+{
+"id":"456",
+"from":"admin",
+"message":"welcome"
+}
+]
+Step 4 — Fetch notifications
+@GetMapping("/api/notifications")
+public List<Object> getNotifications(Principal principal) {
+
+    return redisTemplate.opsForList()
+            .range(
+                    "notifications:" + principal.getName(),
+                    0,
+                    -1
+            );
+}
+Step 5 — Remove specific notification after read
+
+This is the important part.
+
+Redis LIST supports:
+
+remove(key, count, value)
+Read/Delete API
+@DeleteMapping("/api/notifications/{id}")
+public ResponseEntity<Void> deleteNotification(
+@PathVariable String id,
+Principal principal
+) {
+
+    String key = "notifications:" + principal.getName();
+
+    List<Object> notifications =
+            redisTemplate.opsForList()
+                    .range(key, 0, -1);
+
+    if (notifications != null) {
+
+        for (Object obj : notifications) {
+
+            NotificationMessage msg =
+                    (NotificationMessage) obj;
+
+            if (msg.id().equals(id)) {
+
+                redisTemplate.opsForList()
+                        .remove(key, 1, msg);
+
+                break;
+            }
+        }
+    }
+
+    return ResponseEntity.ok().build();
+}
+Flow
+Notification stored
+↓
+Frontend fetches
+↓
+User opens/read notification
+↓
+Frontend calls DELETE API
+↓
+Redis removes only that notification
+Frontend example
+
+After user clicks notification:
+
+await fetch(`/api/notifications/${id}`, {
+method: "DELETE"
+});
+Important Note
+
+For production systems:
+
+Redis LIST is not ideal for this.
+
+Better:
+
+Storage	Better Structure
+Redis	HASH / Sorted Set
+Database	PostgreSQL/MySQL
+
+Because removing from LIST is inefficient for huge systems.
+
+Better scalable structure
+
+Real apps usually use:
+
+notification:{userId}:{notificationId}
+
+or DB table:
+
+notifications
+
+with:
+
+id
+user_id
+message
+read
+created_at
+
+Then:
+
+UPDATE notifications
+SET read = true
+WHERE id = ?
+
+instead of deleting.
+
+Recommended for YOU
+
+For learning:
+
+✅ Redis LIST is fine
+
+For real production:
+
+✅ PostgreSQL + Redis cache is better
+
+because notifications are usually permanent history, not temporary queue items.
+
+
 That is already a strong distributed backend architecture.
 
 

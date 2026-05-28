@@ -4,6 +4,8 @@ import com.demo.entity.Split;
 import com.demo.entity.User;
 import com.demo.repository.SplitRepository;
 import com.demo.repository.UserRepository;
+import com.demo.service.NotificationProducer;
+import com.demo.dto.NotificationMessage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +20,7 @@ public class SplitService {
     private final SplitRepository splitRepository;
     private final UserRepository userRepository;
     private final TransactionService transactionService;
+    private final NotificationProducer notificationProducer;
 
     @Transactional
     public Split createSplit(String groupName, String paymentType, Double totalAmount, Integer splitNumber, String creatorUsername, List<String> memberUpiIds) {
@@ -41,7 +44,17 @@ public class SplitService {
         double share = totalAmount / splitNumber;
         split.setSplitAmount(share);
 
-        return splitRepository.save(split);
+        Split savedSplit = splitRepository.save(split);
+
+        // Notify all members about the split
+        members.forEach(member -> {
+            notificationProducer.send(member.getUsername(), new NotificationMessage(
+                    creator.getUsername(),
+                    "You've been added to split group: " + groupName + ". Your share: " + share
+            ));
+        });
+
+        return savedSplit;
     }
 
     @Transactional

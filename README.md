@@ -1,139 +1,133 @@
-# JWT UPI Split Payment Demo
+# 🚀 PayFlow: JWT UPI Split Payment System
 
-A comprehensive Spring Boot application demonstrating a secure digital wallet and expense splitting system. This project implements a peer-to-peer (P2P) payment flow and a group-based reimbursement mechanism, all secured with JSON Web Tokens (JWT).
+A comprehensive Spring Boot application demonstrating a secure digital wallet and expense splitting system. This project implements a peer-to-peer (P2P) payment flow, group-based reimbursement mechanism, real-time notifications, and high-performance caching.
 
-## Overview
+## 🛠️ Tech Stack
+- **Backend**: Java 21, Spring Boot 3.x, Spring Security, Spring Data JPA
+- **Database**: H2 (In-memory)
+- **Caching**: Redis (Localhost:6379)
+- **Messaging**: Apache Kafka (Localhost:9092)
+- **Auth**: JSON Web Tokens (JWT)
+- **Real-time**: Spring WebSocket (STOMP)
 
-The system allows users to create digital identities associated with UPI IDs, maintain a virtual balance, send money to other users, and manage group expenses. The core of the application is the "Split" functionality, which automates the process of dividing a bill among multiple people and ensures the original payer is reimbursed as members settle their shares.
+---
 
-## System Architecture
+## 📖 Full API Documentation
 
-### Security Implementation
-The application uses Spring Security with a stateless JWT-based authentication mechanism.
-- **Token-Based Auth**: Users authenticate via credentials to receive a JWT. This token must be provided in the `Authorization: Bearer <token>` header for all protected API calls.
-- **Identity Management**: `UserDetailsServiceImpl` bridges the database and Spring Security, providing user details for authentication.
-- **Role-Based Access**: The system is designed to support different user roles (e.g., USER, ADMIN) to control access to administrative features.
-- **Context Awareness**: The `SecurityContextHolder` is used throughout the controllers to identify the current authenticated user, ensuring that users can only initiate transactions from their own accounts.
+All protected endpoints require the header: `Authorization: Bearer <your_jwt_token>`.
 
-### Data Model and Database Design
-The system utilizes a relational database via Spring Data JPA.
+### 🔐 Authentication API (`/api/auth`)
+| Method | Endpoint | Request Body | Response | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/register` | `RegisterRequest` | `AuthResponse` | Creates a new user account. |
+| `POST` | `/login` | `AuthRequest` | `AuthResponse` | Authenticates user and returns JWT. |
+| `GET` | `/nexus-frontend` | None | HTML Page | Loads the project frontend. |
 
-- **User Entity**: Stores core profile information (username, email, phone), security credentials (password, UPI PIN), and the current wallet balance.
-- **Transaction Entity**: Acts as a ledger recording every movement of money. It stores the sender's UPI ID, receiver's UPI ID, amount, and a note.
-- **Split Entity**: Manages group expenses.
-    - **Creator**: The user who paid the initial bill and is owed money.
-    - **Members**: A list of users who are part of the expense.
-    - **State Tracking**: Tracks the `totalAmount` remaining to be collected and a `paymentsDone` list to prevent duplicate payments.
+### 👤 User Management API (`/api/users`)
+| Method | Endpoint | Request Body / Params | Response | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/create/upiID` | `Upi` DTO | `Upi` | Sets up UPI ID, PIN and opening balance. |
+| `GET` | `/list` | None | `List<User>` | Returns all registered users. |
+| `GET` | `/search` | `?upiId=...` or `?phoneNumber=...` | `User` | Search user by UPI or phone. |
+| `GET` | `/upi/{upiId}` | Path: `upiId` | `User` | **(New)** Fetch user by their unique UPI ID. |
+| `PUT` | `/upiID/update/upiPinOnly` | `Upi` DTO | `String` | Update UPI PIN after old PIN verification. |
+| `PUT` | `/upiID/update/upiIdOnly` | `Upi` DTO | `String` | Update UPI ID after PIN verification. |
 
-## Detailed API Reference
+### 💸 Transaction API (`/api/transactions`)
+| Method | Endpoint | Request Body | Response | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/send` | `TransactionRequest` | `Transaction` | Send money to another user. Triggers Kafka notification. |
+| `GET` | `/` | None | `List<Transaction>` | Get all transactions for the current user. **(Redis Cached)** |
 
-All endpoints require a valid JWT token in the header: `Authorization: Bearer <token>`.
+### 👥 Split API (`/api/splits`)
+| Method | Endpoint | Request Body | Response | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/create` | `SplitRequest` | `Split` | Create a group expense. Notifies all members via Kafka. |
+| `POST` | `/pay/{splitId}` | None | `String` | Pay share of a split. Triggers Transaction & Notification. |
 
-### 1. User Management API (`/api/users`)
+### 🔔 Notification API (`/api`)
+| Method | Endpoint | Request Body | Response | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/notifications` | None | `List<Object>` | Fetch user's notification history from Redis. |
+| `POST` | `/notify/{username}` | `String` (Text) | `Void` | Push a custom notification to a user via Kafka. |
 
-#### Setup UPI Identity
-`POST /create/upiID`
-Initializes the user's payment profile.
-- **Request Body**:
-  ```json
-  {
-    "upiID": "username@upi",
-    "upiPin": 1234,
-    "openingBalance": 5000.0
-  }
-  ```
-- **Logic**: Validates if the UPI ID is unique. If `upiID` is not provided, a random unique ID is generated.
+---
 
-#### Search User
-`GET /search?upiId=...&phoneNumber=...`
-Finds a user's profile to facilitate payments.
-- **Parameters**: `upiId` (optional), `phoneNumber` (optional).
-- **Returns**: User entity containing their UPI ID and public profile.
+## 🔍 Custom Query Implementation
 
-#### List All Users
-`GET /list`
-Returns a comprehensive list of all registered users in the system.
+We implemented three different ways to query the database in the `UserRepository` to compare efficiency and portability.
 
-#### Update Security
-- `PUT /upiID/update/upiPinOnly`: Updates the UPI PIN after verifying the old PIN.
-- `PUT /upiID/update/upiIdOnly`: Updates the UPI ID after PIN verification.
+### 1. Derived Method Names
+- **Method**: `Optional<User> findByUpiId(String upiId)`
+- **Input**: `upiId` (String)
+- **Output**: `Optional<User>`
+- **Mechanism**: Spring Data JPA automatically generates the SQL based on the method name.
 
-### 2. Transaction API (`/api/transactions`)
+### 2. JPQL (@Query)
+- **Method**: `List<User> findUsersWithBalanceAbove(Double amount)`
+- **Input**: `amount` (Double)
+- **Output**: `List<User>`
+- **Query**: `SELECT u FROM User u WHERE u.balance > :amount`
+- **Mechanism**: A platform-independent query language that operates on Java Entities rather than database tables.
 
-#### Send Money
-`POST /send`
-Perform a direct P2P transfer from the authenticated user to another.
-- **Request Body**:
-  ```json
-  {
-    "receiverUpiId": "target@upi",
-    "amount": 100.0,
-    "note": "Repaying for lunch"
-  }
-  ```
-- **Process**:
-    1. Identify the sender from the JWT token.
-    2. Validate that the sender has a sufficient balance.
-    3. Atomic update: Deduct from sender, add to receiver.
-    4. Create a Transaction record for the ledger.
+### 3. Native SQL
+- **Mechanism**: Writing raw SQL queries (e.g., `SELECT * FROM users...`).
+- **Comparison**: Native queries are the **least preferred** because they break database portability (the app would fail if we switched from H2 to MySQL) and bypass the JPA abstraction layer.
 
-### 3. Split API (`/api/splits`)
+---
 
-#### Create Split Group
-`POST /create`
-Initiates a group expense where the current user is the primary payer.
-- **Request Body**:
-  ```json
-  {
-    "groupName": "Office Party",
-    "paymentType": "Food",
-    "totalAmount": 300.0,
-    "splitNumber": 3,
-    "memberUpiIds": ["user1@upi", "user2@upi"]
-  }
-  ```
-- **Logic**: Calculates `splitAmount` as `totalAmount / splitNumber`. The current user is marked as the `creator`.
+## 🚀 How to Run the Application
 
-#### Pay Split Share
-`POST /pay/{splitId}`
-Allows a member to pay their share of a split.
-- **Process**:
-    1. Validates that the current user is actually a member of the split.
-    2. Prevents the creator from paying themselves.
-    3. Executes a transaction moving the `splitAmount` from the member to the creator.
-    4. Appends the user's payment record to the `paymentsDone` list.
-    5. Decrements the `totalAmount` of the split group.
+### Prerequisites
+- **Java 21** JDK installed.
+- **Maven** installed.
+- **Redis** running at `localhost:6379`.
+- **Apache Kafka** running at `localhost:9092`.
 
-## Operational Flow: Step-by-Step
+### Execution Steps
+1. **Clone the Repository**
+   ```bash
+   git clone <repo-url>
+   cd jwt-ws-demo
+   ```
 
-1. **Onboarding**: User A and User B register and call `/api/users/create/upiID` to set up their wallets.
-2. **The Expense**: User A pays a bill of 60.0 for a movie.
-3. **The Split**: User A calls `/api/splits/create` with `totalAmount: 60.0`, `splitNumber: 2`, and User B's UPI ID in the member list. The system determines User B owes 30.0.
-4. **The Settlement**: User B calls `/api/splits/pay/{id}`. The system automatically moves 30.0 from User B to User A.
-5. **Verification**: Both users can check their balances via the User API, and the `Split` entity now reflects that the remaining amount is 30.0 and User B has paid.
+2. **Build the Project**
+   ```bash
+   mvn clean install
+   ```
 
-## Error Handling and Validation
+3. **Start the Application**
+   ```bash
+   mvn spring-boot:run
+   ```
+   The application will start on port `8081`.
 
-The system uses a standard exception handling mechanism to return meaningful errors:
-- **Insufficient Balance**: Thrown when a user attempts to send more money than they possess.
-- **User Not Found**: Thrown when a provided UPI ID or Phone Number does not match any registered user.
-- **Invalid PIN**: Thrown during UPI ID or PIN updates if the verification fails.
-- **Membership Violation**: Thrown if a user tries to pay for a split group they are not part of.
+4. **Testing the Flow**
+   - **Step 1**: Register and Login via `/api/auth` to get your JWT.
+   - **Step 2**: Set up your payment profile using `POST /api/users/create/upiID`.
+   - **Step 3**: Use the JWT in the `Authorization` header to send money or create splits.
+   - **Step 4**: Check notifications via `/api/notifications` to see real-time alerts.
 
-## Installation and Setup
+---
 
-1. Clone the repository:
-   `git clone <repository-url>`
+## 🧠 Conceptual Write-Up
 
-2. Database Configuration:
-   Configure `src/main/resources/application.properties` with your local database settings (MySQL/PostgreSQL/H2).
+### 1. Request Lifecycle
+When a client sends `POST /users`, the request first hits the **Dispatcher Servlet**, which acts as the front controller. It consults the Handler Mapping to find the appropriate controller method. The **Handler Adapter** then invokes the specific controller method (e.g., `createUser`), managing the conversion of request parameters and executing the business logic.
 
-3. Run the Application:
-   `mvn spring-boot:run`
+### 2. Serialization
+The conversion of a JSON payload like `{"name":"Priya","upiId":"priya@okaxis"}` into a Java `User` object is handled by the **Jackson** library (specifically the `ObjectMapper`). If the JSON key is `upi_id` instead of `upiId`, Jackson will fail to map it to the Java field by default (leaving it null), unless the field is explicitly annotated with `@JsonProperty("upi_id")`.
 
-## Future Roadmap
+### 3. Spring Boot Features
+- **Auto-Configuration**: Automatically configures the H2 database based on dependencies in `pom.xml` without needing a verbose XML file.
+- **Starter Dependencies**: Using `spring-boot-starter-data-jpa` bundles all necessary JPA and Hibernate libraries into one manageable dependency.
+- **Embedded Server**: The application includes an embedded Tomcat server, allowing it to run as a standalone JAR without needing an external web server installation.
 
-- **Uneven Splits**: Ability to assign different percentages or fixed amounts to different members.
-- **Notifications**: Integration with a messaging service to notify members when a split is created.
-- **Payment Gateways**: Integration with real UPI providers for actual money movement.
-- **Group Chat**: Adding a communication layer for each split group.
+### 4. Spring vs. Spring Boot
+If plain Spring were used, I would have to manually configure the Dispatcher Servlet in `web.xml`, set up a standalone Tomcat server, and manually define the Bean configurations for the DataSource and Transaction Manager. Spring Boot automates these via **Opinionated Defaults**, meaning it "guesses" the right configuration based on the libraries present on the classpath.
+
+### 5. Stateless REST
+Statelessness means the server does not store any session data about the client between requests; every request must contain all the information (like a JWT token) needed to process it. This is critical for load balancing: if PayFlow runs on three servers, a request can be routed to *any* of the three servers, and it will still work because the server doesn't rely on a local session stored in its own memory.
+
+### 6. Persistence
+If a Java `List` were used instead of H2, all transaction records would be stored in volatile RAM. Upon restarting the server, the JVM is cleared, and all payment history would be permanently lost. This is unacceptable for a payments app because financial ledgers must be durable (ACID properties) to ensure auditability and trust.
