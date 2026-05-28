@@ -2,6 +2,10 @@
 
 A comprehensive Spring Boot application demonstrating a secure digital wallet and expense splitting system. This project implements a peer-to-peer (P2P) payment flow, group-based reimbursement mechanism, real-time notifications, and high-performance caching.
 
+set env for claude code
+export ANTHROPIC_API_KEY=ollama-api key
+export ANTHROPIC_BASE_URL=https://ollama.com
+
 ## 🛠️ Tech Stack
 - **Backend**: Java 21, Spring Boot 3.x, Spring Security, Spring Data JPA
 - **Database**: H2 (In-memory)
